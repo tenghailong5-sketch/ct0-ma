@@ -177,8 +177,18 @@ def calculate_metrics(frame: pd.DataFrame, cfg, benchmark_frame: pd.DataFrame | 
     elif market_available and market_corr >= cfg.max_market_correlation and relative_strength_pct <= 0:
         reasons.append("与大盘高度同步且没有超额强度")
     if not hard_ok and not reasons: reasons.append("未通过硬性门槛")
+    if passed and not market_available:
+        pass_reason = "趋势和波动条件通过；大盘独立性未验证（仅探索性结果）"
+        signal_text = "探索性筛选通过；大盘独立性未验证，不作为完整买点"
+    elif passed:
+        pass_reason = "趋势、波动及大盘独立性均通过"
+        signal_text = "通过风险过滤；等待回踩企稳后转强，不追高"
+    else:
+        pass_reason = "；".join(reasons) or "评分不足"
+        signal_text = "不提示买点"
+
     return {
-        "eligible": passed, "reason": "趋势、波动及大盘独立性均通过" if passed else "；".join(reasons) or "评分不足",
+        "eligible": passed, "reason": pass_reason,
         "score": round(score, 2), "price": round(current_price, 4), "vwap": round(current_vwap, 4),
         "bar_interval_minutes": interval, "vwap_slope_pct_per_min": round(slope_pct_per_min, 5),
         "trend_r2": round(trend_r2, 3), "slope_consistency": bool(slope_consistency),
@@ -190,5 +200,5 @@ def calculate_metrics(frame: pd.DataFrame, cfg, benchmark_frame: pd.DataFrame | 
         "market_correlation": round(market_corr, 3) if np.isfinite(market_corr) else None,
         "relative_strength_pct": round(relative_strength_pct, 4) if np.isfinite(relative_strength_pct) else None,
         "market_benchmark_available": market_available,
-        "signal": "通过风险过滤；等待回踩企稳后转强，不追高" if passed else "不提示买点",
+        "signal": signal_text,
     }
