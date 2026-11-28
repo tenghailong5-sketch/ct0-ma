@@ -1,0 +1,47 @@
+name: Manual convertible-bond scan
+
+on:
+  workflow_dispatch:
+    inputs:
+      top_universe:
+        description: "Number of liquid bonds to inspect"
+        required: true
+        default: "80"
+      min_amount:
+        description: "Minimum spot turnover in CNY"
+        required: true
+        default: "20000000"
+      min_score:
+        description: "Minimum candidate score"
+        required: true
+        default: "75"
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install scanner
+        run: python -m pip install -e .
+      - name: Scan live convertible-bond quotes
+        run: |
+          ct0-ma scan \
+            --top-universe "${{ inputs.top_universe }}" \
+            --min-amount "${{ inputs.min_amount }}" \
+            --min-score "${{ inputs.min_score }}"
+      - name: Upload scan report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ct0-ma-scan-report
+          path: reports/*.csv
+          if-no-files-found: warn
+          retention-days: 7
