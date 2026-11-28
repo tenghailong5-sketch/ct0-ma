@@ -5,20 +5,16 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from .config import ScanConfig
-from .indicators import calculate_metrics, normalize_minute_frame
+from .indicators import calculate_metrics, normalize_minute_frame, normalize_benchmark_frame
 
 
 def is_current_trading_day(frame: pd.DataFrame, trading_date) -> tuple[bool, str]:
-    """Fail closed when minute bars are empty or belong to an earlier session."""
     normalized = normalize_minute_frame(frame)
     if normalized.empty:
         return False, "分钟行情为空或缺少有效时间/成交字段"
     latest = normalized["time"].max()
     if latest.date() != trading_date:
-        return False, (
-            f"分钟行情已过期：最新交易日期={latest.date()}，"
-            f"扫描日期={trading_date}（Asia/Shanghai）"
-        )
+        return False, f"分钟行情已过期：最新交易日期={latest.date()}，扫描日期={trading_date}（Asia/Shanghai）"
     return True, ""
 
 
@@ -38,28 +34,30 @@ class Scanner:
         universe = universe.dropna(subset=["trade", "amount"])
         universe = universe[(universe["trade"] > 0) & (universe["amount"] >= self.config.min_amount)]
         universe = universe.sort_values("amount", ascending=False).head(self.config.top_universe)
-
+        benchmark = None
+        benchmark_error = None
+        try:
+            benchmark = normalize_benchmark_frame(self.provider.get_market_benchmark_bars(period="1"))
+        except Exception as exc:
+            benchmark_error = f"沪深300指数数据获取失败: {type(exc).__name__}: {exc}"
         rows = []
         for i, item in enumerate(universe.itertuples(index=False), start=1):
             try:
                 bars = self.provider.get_minute_bars(item.symbol)
                 fresh, freshness_reason = is_current_trading_day(bars, trading_date)
                 if not fresh:
-                    rows.append({
-                        "symbol": item.symbol, "name": item.name,
-                        "eligible": False, "reason": freshness_reason,
-                    })
+                    rows.append({"symbol": item.symbol, "name": item.name, "eligible": False, "reason": freshness_reason})
+                elif benchmark is None or benchmark.empty:
+                    rows.append({"symbol": item.symbol, "name": item.name, "eligible": False,
+                                 "reason": benchmark_error or "沪深300指数分钟行情为空"})
                 else:
-                    metrics = calculate_metrics(bars, self.config)
+                    metrics = calculate_metrics(bars, self.config, benchmark_frame=benchmark)
                     rows.append({"symbol": item.symbol, "name": item.name, **metrics})
             except Exception as exc:
-                rows.append({
-                    "symbol": item.symbol, "name": item.name, "eligible": False,
-                    "reason": f"数据获取/计算失败: {type(exc).__name__}: {exc}",
-                })
+                rows.append({"symbol": item.symbol, "name": item.name, "eligible": False,
+                             "reason": f"数据获取/计算失败: {type(exc).__name__}: {exc}"})
             if i < len(universe):
                 self.provider.pause(self.config.request_pause_seconds)
-
         result = pd.DataFrame(rows)
         if not result.empty and "score" in result:
             result = result.sort_values(["eligible", "score"], ascending=[False, False], na_position="last")
