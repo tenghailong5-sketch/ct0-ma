@@ -80,10 +80,13 @@ def run_akshare_replay(provider, as_of_times: list[str], config: ScanConfig | No
                     "symbol": str(item.symbol).zfill(6), "name": str(item.name), **metrics}
                 if not past.empty:
                     entry = float(past.iloc[-1]["price"]); row["entry_price"] = entry
+                    interval_diffs = day["time"].diff().dt.total_seconds().div(60)
+                    interval_diffs = interval_diffs[(interval_diffs > 0) & (interval_diffs <= 30)]
+                    bar_interval = max(1, int(round(float(interval_diffs.median())))) if not interval_diffs.empty else 1
                     for minutes in (15, 30, 60):
                         target_time = cutoff + pd.Timedelta(minutes=minutes)
                         target_bars = future[future["time"] >= target_time]
-                        tolerance = pd.Timedelta(minutes=5)
+                        tolerance = pd.Timedelta(minutes=bar_interval)
                         if not target_bars.empty and target_bars.iloc[0]["time"] <= target_time + tolerance:
                             row[f"return_{minutes}m_pct"] = round((float(target_bars.iloc[0]["price"]) / entry - 1) * 100, 4)
                         else: row[f"return_{minutes}m_pct"] = None
