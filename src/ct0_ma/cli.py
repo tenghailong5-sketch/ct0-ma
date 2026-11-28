@@ -21,6 +21,13 @@ def scan(top_universe: int = 80, min_amount: float = 20_000_000, min_score: floa
     scanner = Scanner(AkshareProvider(), cfg)
     result = scanner.run()
     path = scanner.save_report(result)
+    if not result.empty and "universe_complete" in result:
+        if not bool(result["universe_complete"].iloc[0]):
+            typer.echo("警告: 当前使用不完整的备用可转债池；以下结果不能视为全市场扫描。")
+        typer.echo(f"行情池来源: {result['universe_source'].iloc[0]}；原始快照数量: {result['universe_rows_before_filters'].iloc[0]}")
+        warning = result["universe_warning"].iloc[0]
+        if warning:
+            typer.echo(f"行情池说明: {warning}")
     candidates = result[result["eligible"] == True] if not result.empty and "eligible" in result else result
     if candidates.empty:
         typer.echo("本次没有符合条件的买点观察标的；未降低筛选标准。")
