@@ -4,15 +4,24 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 
-def _latest_bar_time(frame: pd.DataFrame):
+def _latest_bar_time(frame: pd.DataFrame, timezone: str = "Asia/Shanghai"):
     if frame is None or frame.empty:
         return None
-    aliases = {"时间": "time", "日期": "time", "datetime": "time", "trade_time": "time"}
+    aliases = {
+        "时间": "time", "日期": "time", "datetime": "time",
+        "trade_time": "time", "成交时间": "time", "时间戳": "time",
+        "date": "time", "timestamp": "time",
+    }
     df = frame.rename(columns={k: v for k, v in aliases.items() if k in frame.columns})
     if "time" not in df.columns:
         return None
     values = pd.to_datetime(df["time"], errors="coerce").dropna()
-    return None if values.empty else values.max()
+    if values.empty:
+        return None
+    latest = pd.Timestamp(values.max())
+    if latest.tzinfo is None:
+        return latest.tz_localize(timezone)
+    return latest.tz_convert(timezone)
 
 
 def diagnose_provider(provider, sample_size: int = 5, now=None) -> dict:
@@ -20,6 +29,11 @@ def diagnose_provider(provider, sample_size: int = 5, now=None) -> dict:
     if sample_size < 1:
         raise ValueError("sample_size必须大于0")
     now = now or datetime.now(ZoneInfo("Asia/Shanghai"))
+    now = pd.Timestamp(now)
+    if now.tzinfo is None:
+        now = now.tz_localize("Asia/Shanghai")
+    else:
+        now = now.tz_convert("Asia/Shanghai")
     fetched_at = now.isoformat()
     raw = provider.get_universe()
     universe = raw.copy()
