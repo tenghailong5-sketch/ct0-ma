@@ -57,7 +57,7 @@ def test_market_synchronization_without_relative_strength_is_rejected():
     frame["收盘"] = prices
     benchmark = pd.DataFrame({"时间": times, "收盘": prices})
     result = calculate_metrics(frame, ScanConfig(min_score=0), benchmark_frame=benchmark)
-    assert result["market_benchmark_available"] is True
+    assert bool(result["market_benchmark_available"]) is True
     assert result["market_correlation"] >= 0.90
     assert result["relative_strength_pct"] <= 0.01
     assert result["eligible"] is False
