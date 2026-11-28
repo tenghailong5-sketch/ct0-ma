@@ -50,6 +50,19 @@ class AkshareProvider:
             end_date="2222-01-01 15:00:00",
         )
 
+
+    def get_replay_bars(self, symbol: str):
+        """Recent multi-session 5-minute bars for historical replay.
+
+        AKShare's convertible-bond 1-minute endpoint only exposes the latest
+        trading session; 5-minute bars are used only for replay, not live scans.
+        """
+        return ak.bond_cb_hist_min_em(
+            symbol=str(symbol).zfill(6), period="5", adjust="",
+            start_date="1979-09-01 09:30:00",
+            end_date="2222-01-01 15:00:00",
+        )
+
     @staticmethod
     def pause(seconds: float):
         time.sleep(seconds)
