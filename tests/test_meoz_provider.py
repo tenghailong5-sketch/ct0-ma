@@ -47,3 +47,31 @@ def test_meoz_field_names_normalize_for_metrics():
     assert len(normalized) == 35
     assert {"time", "volume", "amount", "price"}.issubset(normalized.columns)
     assert normalized["volume"].iloc[-1] == 100
+
+def test_meoz_full_time_and_trademin_normalize_without_duplicate_time():
+    from ct0_ma.indicators import normalize_minute_frame
+
+    raw = pd.DataFrame({
+        "time": pd.date_range("2026-11-27 09:30", periods=25, freq="min"),
+        "trademin": [f"{930 + i:04d}" for i in range(25)],
+        "vol": [100] * 25,
+        "amount": [100_000] * 25,
+        "close": [100 + i * 0.01 for i in range(25)],
+    })
+    normalized = normalize_minute_frame(raw)
+    assert len(normalized) == 25
+    assert normalized.columns.tolist().count("time") == 1
+    assert normalized["time"].iloc[0] == pd.Timestamp("2026-11-27 09:30")
+
+
+def test_meoz_trademin_only_becomes_sortable_time():
+    from ct0_ma.indicators import normalize_minute_frame
+
+    raw = pd.DataFrame({
+        "trademin": ["0931", "0930"],
+        "vol": [100, 100],
+        "amount": [100_000, 100_000],
+        "close": [100.1, 100.0],
+    })
+    normalized = normalize_minute_frame(raw)
+    assert normalized["time"].dt.strftime("%H%M").tolist() == ["0930", "0931"]
