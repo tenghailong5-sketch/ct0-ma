@@ -69,7 +69,8 @@ def run_akshare_replay(provider, as_of_times: list[str], config: ScanConfig | No
     cached, available_dates, records = [], set(), []
     for item in universe.itertuples(index=False):
         try:
-            bars = normalize_minute_frame(provider.get_minute_bars(str(item.symbol)))
+            fetch_bars = getattr(provider, "get_replay_bars", provider.get_minute_bars)
+            bars = normalize_minute_frame(fetch_bars(str(item.symbol)))
             if bars.empty: continue
             bars = bars.copy()
             bars["tradedate"] = bars["time"].dt.strftime("%Y-%m-%d")
