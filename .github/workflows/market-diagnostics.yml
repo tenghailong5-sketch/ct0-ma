@@ -1,0 +1,36 @@
+name: CT0-MA Live Market Diagnostics
+
+on:
+  workflow_dispatch:
+    inputs:
+      sample_size:
+        description: "Number of high-turnover bonds to probe (1-20)"
+        required: true
+        default: "5"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install project
+        run: pip install .
+      - name: Probe public market data providers
+        run: ct0-ma diagnose --sample-size "${{ inputs.sample_size }}"
+      - name: Upload diagnostic report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ct0-ma-market-diagnostics
+          path: reports/market_diagnostics_*.json
+          if-no-files-found: warn
+          retention-days: 7
