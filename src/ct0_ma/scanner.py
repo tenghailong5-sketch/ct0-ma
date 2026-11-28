@@ -4,6 +4,7 @@ import pandas as pd
 from .config import ScanConfig
 from .indicators import calculate_metrics
 
+
 class Scanner:
     def __init__(self, provider, config: ScanConfig | None = None):
         self.provider = provider
@@ -26,8 +27,10 @@ class Scanner:
                 metrics = calculate_metrics(self.provider.get_minute_bars(item.symbol), self.config)
                 rows.append({"symbol": item.symbol, "name": item.name, **metrics})
             except Exception as exc:
-                rows.append({"symbol": item.symbol, "name": item.name, "eligible": False,
-                             "reason": f"数据获取/计算失败: {type(exc).__name__}: {exc}"})
+                rows.append({
+                    "symbol": item.symbol, "name": item.name, "eligible": False,
+                    "reason": f"数据获取/计算失败: {type(exc).__name__}: {exc}",
+                })
             if i < len(universe):
                 self.provider.pause(self.config.request_pause_seconds)
 
