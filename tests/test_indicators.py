@@ -85,3 +85,11 @@ def test_five_minute_replay_scales_windows_to_elapsed_minutes():
     result = calculate_metrics(frame, ScanConfig(min_score=0))
     assert result["bar_interval_minutes"] == 5
     assert "观察窗口不足" not in result.get("reason", "")
+
+
+def test_missing_benchmark_pass_is_explicitly_exploratory():
+    cfg = ScanConfig(min_score=0, require_market_benchmark=False)
+    result = calculate_metrics(sample_frame(), cfg)
+    assert result["eligible"] is True
+    assert "大盘独立性未验证" in result["reason"]
+    assert "不作为完整买点" in result["signal"]
