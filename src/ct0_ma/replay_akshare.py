@@ -14,18 +14,29 @@ def summarize_ranked_returns(result: pd.DataFrame, top_n: int = 3) -> pd.DataFra
     signals = result[result["eligible"] == True].copy()
     if signals.empty:
         return pd.DataFrame(columns=columns)
-    signals["rank"] = signals.groupby(["tradedate", "as_of"])["score"].rank(method="first", ascending=False)
+    rank_groups = ["tradedate", "as_of"] if "tradedate" in signals.columns else ["as_of"]
+    signals["rank"] = signals.groupby(rank_groups)["score"].rank(method="first", ascending=False)
     signals["group"] = signals["rank"].map(lambda rank: f"top_{top_n}" if rank <= top_n else "remaining")
     rows = []
-    for (date, as_of, group_name), group in signals.groupby(["tradedate", "as_of", "group"], sort=True):
+    group_columns = rank_groups + ["group"]
+    for group_key, group in signals.groupby(group_columns, sort=True):
+        if isinstance(group_key, tuple):
+            key_values = dict(zip(group_columns, group_key))
+        else:
+            key_values = {group_columns[0]: group_key}
+        date = key_values.get("tradedate")
+        as_of = key_values["as_of"]
+        group_name = key_values["group"]
         for horizon in ("return_15m_pct", "return_30m_pct", "return_60m_pct", "close_return_pct"):
             if horizon not in group: continue
             values = pd.to_numeric(group[horizon], errors="coerce").dropna()
             if values.empty: continue
-            rows.append({"tradedate": date, "as_of": as_of, "group": group_name, "horizon": horizon,
+            row = {"as_of": as_of, "group": group_name, "horizon": horizon,
                 "n": int(len(values)), "mean_pct": round(float(values.mean()), 4),
                 "median_pct": round(float(values.median()), 4),
-                "win_rate_pct": round(float((values > 0).mean() * 100), 2)})
+                "win_rate_pct": round(float((values > 0).mean() * 100), 2)}
+            if date is not None: row["tradedate"] = date
+            rows.append(row)
     return pd.DataFrame(rows)
 
 
