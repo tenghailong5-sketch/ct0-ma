@@ -8,6 +8,7 @@ from .scanner import Scanner
 from .data.akshare_provider import AkshareProvider
 from .data.meoz_provider import MeozProvider
 from .replay import run_historical_replay
+from .replay_akshare import run_akshare_replay
 from .data.diagnostics import diagnose_provider
 
 app = typer.Typer(help="CT0-MA 可转债日内均线买点扫描器")
@@ -26,7 +27,6 @@ def scan(top_universe: int = 80, min_amount: float = 20_000_000, min_score: floa
     else:
         typer.echo(candidates.to_string(index=False))
     typer.echo(f"完整扫描报告: {path}")
-
 
 
 @app.command()
@@ -82,6 +82,36 @@ def replay(
     else:
         typer.echo(candidates.to_string(index=False))
     typer.echo(f"完整回放报告: {path}")
+
+
+@app.command("replay-free")
+def replay_free(
+    top_universe: int = typer.Option(80, min=1, max=328),
+    as_of_times: str = typer.Option("10:00,10:30,11:00,14:00,14:30"),
+    min_score: float = typer.Option(75.0),
+):
+    """用AKShare可获取的最近交易日1分钟历史行情做单日探索性复盘，不需要Meoz Key。"""
+    times = [x.strip() for x in as_of_times.split(",") if x.strip()]
+    cfg = ScanConfig(min_score=min_score)
+    result, tradedate = run_akshare_replay(AkshareProvider(), times, cfg, top_universe)
+    Path("reports").mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    path = Path("reports") / f"free_replay_{stamp}.csv"
+    result.to_csv(path, index=False, encoding="utf-8-sig")
+    typer.echo(f"复盘行情日期: {tradedate or '未取得'}；股票池: 当前成交额排名前{top_universe}只")
+    typer.echo("注意：当前股票池不是历史时点成分股，属于单日探索性复盘，不是无偏历史回测。")
+    if result.empty:
+        typer.echo("没有取得可复盘分钟数据。")
+    else:
+        for as_of, group in result.groupby("as_of", sort=True):
+            passed = group[group["eligible"] == True] if "eligible" in group else group.iloc[0:0]
+            typer.echo(f"{as_of}: 扫描{len(group)}只；信号{len(passed)}只")
+            if not passed.empty:
+                for col in ("return_15m_pct", "return_30m_pct", "return_60m_pct", "close_return_pct", "max_favorable_pct", "max_adverse_pct"):
+                    if col in passed and passed[col].notna().any():
+                        typer.echo(f"  信号样本{col}均值: {passed[col].mean():.3f}%")
+                typer.echo(passed[["symbol", "name", "score", "entry_price", "return_15m_pct", "return_30m_pct", "return_60m_pct", "close_return_pct"]].to_string(index=False))
+    typer.echo(f"完整复盘报告: {path}")
 
 
 if __name__ == "__main__":
