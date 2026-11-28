@@ -1,8 +1,25 @@
 from pathlib import Path
 from datetime import datetime
+from zoneinfo import ZoneInfo
+
 import pandas as pd
+
 from .config import ScanConfig
-from .indicators import calculate_metrics
+from .indicators import calculate_metrics, normalize_minute_frame
+
+
+def is_current_trading_day(frame: pd.DataFrame, trading_date) -> tuple[bool, str]:
+    """Fail closed when minute bars are empty or belong to an earlier session."""
+    normalized = normalize_minute_frame(frame)
+    if normalized.empty:
+        return False, "分钟行情为空或缺少有效时间/成交字段"
+    latest = normalized["time"].max()
+    if latest.date() != trading_date:
+        return False, (
+            f"分钟行情已过期：最新交易日期={latest.date()}，"
+            f"扫描日期={trading_date}（Asia/Shanghai）"
+        )
+    return True, ""
 
 
 class Scanner:
@@ -11,6 +28,7 @@ class Scanner:
         self.config = config or ScanConfig()
 
     def run(self) -> pd.DataFrame:
+        trading_date = datetime.now(ZoneInfo("Asia/Shanghai")).date()
         universe = self.provider.get_universe().copy()
         required = {"symbol", "name", "trade", "amount"}
         if not required.issubset(universe.columns):
@@ -24,8 +42,16 @@ class Scanner:
         rows = []
         for i, item in enumerate(universe.itertuples(index=False), start=1):
             try:
-                metrics = calculate_metrics(self.provider.get_minute_bars(item.symbol), self.config)
-                rows.append({"symbol": item.symbol, "name": item.name, **metrics})
+                bars = self.provider.get_minute_bars(item.symbol)
+                fresh, freshness_reason = is_current_trading_day(bars, trading_date)
+                if not fresh:
+                    rows.append({
+                        "symbol": item.symbol, "name": item.name,
+                        "eligible": False, "reason": freshness_reason,
+                    })
+                else:
+                    metrics = calculate_metrics(bars, self.config)
+                    rows.append({"symbol": item.symbol, "name": item.name, **metrics})
             except Exception as exc:
                 rows.append({
                     "symbol": item.symbol, "name": item.name, "eligible": False,
