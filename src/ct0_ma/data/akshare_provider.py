@@ -25,13 +25,33 @@ def normalize_universe(frame: pd.DataFrame) -> pd.DataFrame:
     df["name"] = df["name"].astype(str).str.strip()
     df["trade"] = pd.to_numeric(df["trade"], errors="coerce")
     df["amount"] = pd.to_numeric(df["amount"], errors="coerce")
-    return df
+    normalized = df.dropna(subset=["trade", "amount"])
+    normalized = normalized[(normalized["trade"] > 0) & (normalized["amount"] >= 0)].copy()
+    if normalized.empty:
+        raise RuntimeError("实时列表没有有效价格和成交额记录")
+    return normalized
 
 
 class AkshareProvider:
-    """AKShare adapter. Network errors are surfaced, never replaced with fake data."""
+    """AKShare adapter with a second endpoint for the live universe snapshot.
+
+    The fallback covers the snapshot only. Minute bars still come from the
+    Eastmoney endpoint and are never fabricated or replaced with daily bars.
+    """
     def get_universe(self):
-        return normalize_universe(ak.bond_cb_realtime_sina())
+        errors = []
+        sources = (
+            ("sina", lambda: ak.bond_cb_realtime_sina()),
+            ("eastmoney", lambda: ak.bond_zh_hs_cov_spot()),
+        )
+        for source, fetch in sources:
+            try:
+                result = normalize_universe(fetch())
+                result.attrs["data_source"] = source
+                return result
+            except Exception as exc:
+                errors.append(f"{source}: {type(exc).__name__}: {exc}")
+        raise RuntimeError("所有可转债实时列表来源均失败；" + " | ".join(errors))
 
     def get_minute_bars(self, symbol: str):
         return ak.bond_cb_hist_min_em(
