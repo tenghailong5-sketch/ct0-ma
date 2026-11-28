@@ -103,8 +103,15 @@ def replay_free(
     typer.echo("注意：当前股票池不是历史时点成分股，属于多日探索性复盘，仍有幸存者偏差，不是无偏历史回测。")
     if result.empty:
         typer.echo("没有取得可复盘分钟数据。")
+    elif "as_of" not in result.columns or not result["as_of"].astype(str).str.len().gt(0).any():
+        typer.echo("没有形成可扫描的历史时点；数据获取诊断如下：")
+        if "reason" in result.columns:
+            for reason, count in result["reason"].fillna("未提供原因").value_counts().items():
+                typer.echo(f"  {count}条：{reason}")
+        typer.echo(result[[c for c in ("symbol", "name", "reason") if c in result.columns]].head(20).to_string(index=False))
     else:
-        for as_of, group in result.groupby("as_of", sort=True):
+        valid_rows = result[result["as_of"].astype(str).str.len().gt(0)]
+        for as_of, group in valid_rows.groupby("as_of", sort=True):
             passed = group[group["eligible"] == True] if "eligible" in group else group.iloc[0:0]
             typer.echo(f"{as_of}: 扫描{len(group)}只；信号{len(passed)}只")
             if not passed.empty:
