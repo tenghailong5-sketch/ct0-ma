@@ -1,59 +1,36 @@
-"""Exploratory one-session replay using the free AKShare minute endpoint.
-
-The current spot universe is used as a proxy universe, so results are not
-point-in-time-universe-clean and must not be presented as a validated backtest.
-"""
+"""Exploratory multi-session replay using real AKShare 5-minute bars."""
 from __future__ import annotations
 
 import pandas as pd
 
 from .config import ScanConfig
-from .indicators import calculate_metrics, normalize_minute_frame
+from .indicators import calculate_metrics, normalize_minute_frame, normalize_benchmark_frame
 
 
 def summarize_ranked_returns(result: pd.DataFrame, top_n: int = 3) -> pd.DataFrame:
-    """Compare score-ranked top-N signals with the remaining eligible signals.
-
-    Each metric uses only non-null forward-return observations and reports its
-    own sample count. Different as-of observations are not independent trades.
-    """
     columns = ["as_of", "group", "horizon", "n", "mean_pct", "median_pct", "win_rate_pct"]
     if result.empty or not {"eligible", "score", "as_of"}.issubset(result.columns):
         return pd.DataFrame(columns=columns)
-
     signals = result[result["eligible"] == True].copy()
     if signals.empty:
         return pd.DataFrame(columns=columns)
-    signals["rank"] = signals.groupby("as_of")["score"].rank(
-        method="first", ascending=False
-    )
-    signals["group"] = signals["rank"].map(
-        lambda rank: f"top_{top_n}" if rank <= top_n else "remaining"
-    )
-
+    signals["rank"] = signals.groupby(["tradedate", "as_of"])["score"].rank(method="first", ascending=False)
+    signals["group"] = signals["rank"].map(lambda rank: f"top_{top_n}" if rank <= top_n else "remaining")
     rows = []
-    for (as_of, group_name), group in signals.groupby(["as_of", "group"], sort=True):
+    for (date, as_of, group_name), group in signals.groupby(["tradedate", "as_of", "group"], sort=True):
         for horizon in ("return_15m_pct", "return_30m_pct", "return_60m_pct", "close_return_pct"):
-            if horizon not in group:
-                continue
+            if horizon not in group: continue
             values = pd.to_numeric(group[horizon], errors="coerce").dropna()
-            if values.empty:
-                continue
-            rows.append({
-                "as_of": as_of,
-                "group": group_name,
-                "horizon": horizon,
-                "n": int(len(values)),
-                "mean_pct": round(float(values.mean()), 4),
+            if values.empty: continue
+            rows.append({"tradedate": date, "as_of": as_of, "group": group_name, "horizon": horizon,
+                "n": int(len(values)), "mean_pct": round(float(values.mean()), 4),
                 "median_pct": round(float(values.median()), 4),
-                "win_rate_pct": round(float((values > 0).mean() * 100), 2),
-            })
-    return pd.DataFrame(rows, columns=columns)
+                "win_rate_pct": round(float((values > 0).mean() * 100), 2)})
+    return pd.DataFrame(rows)
 
 
 def run_akshare_replay(provider, as_of_times: list[str], config: ScanConfig | None = None,
                        top_universe: int = 80, days: int = 5) -> tuple[pd.DataFrame, str]:
-    """Replay latest available N trading sessions from real minute history."""
     cfg = config or ScanConfig()
     if not as_of_times: raise ValueError("至少提供一个回放时点")
     if top_universe < 1 or days < 1: raise ValueError("top_universe和days必须大于0")
@@ -64,8 +41,7 @@ def run_akshare_replay(provider, as_of_times: list[str], config: ScanConfig | No
     universe["amount"] = pd.to_numeric(universe["amount"], errors="coerce")
     universe["trade"] = pd.to_numeric(universe["trade"], errors="coerce")
     universe = universe.dropna(subset=["amount", "trade"])
-    universe = universe[(universe["trade"] > 0) & (universe["amount"] > 0)]
-    universe = universe.sort_values("amount", ascending=False).head(top_universe)
+    universe = universe[(universe["trade"] > 0) & (universe["amount"] > 0)].sort_values("amount", ascending=False).head(top_universe)
     cached, available_dates, records = [], set(), []
     for item in universe.itertuples(index=False):
         try:
@@ -81,16 +57,25 @@ def run_akshare_replay(provider, as_of_times: list[str], config: ScanConfig | No
             records.append({"tradedate": "", "symbol": str(item.symbol).zfill(6), "name": str(item.name),
                 "eligible": False, "reason": f"分钟历史数据获取失败: {type(exc).__name__}: {exc}"})
     selected_dates = sorted(available_dates, reverse=True)[:days]
+    benchmark_all = pd.DataFrame()
+    try:
+        benchmark_fetch = getattr(provider, "get_market_benchmark_bars", None)
+        if benchmark_fetch:
+            benchmark_all = normalize_benchmark_frame(benchmark_fetch(period="5"))
+    except Exception:
+        benchmark_all = pd.DataFrame()
     for item, bars in cached:
         for replay_date in selected_dates:
             day = bars[bars["tradedate"] == replay_date].copy().reset_index(drop=True)
             if day.empty: continue
+            market_day = benchmark_all[benchmark_all["time"].dt.strftime("%Y-%m-%d") == replay_date].copy() if not benchmark_all.empty else pd.DataFrame()
             for as_of in as_of_times:
                 hhmm = as_of.replace(":", "")
                 if len(hhmm) != 4 or not hhmm.isdigit(): raise ValueError(f"回放时点格式错误: {as_of}")
                 cutoff = pd.Timestamp(f"{replay_date} {hhmm[:2]}:{hhmm[2:]}")
                 past, future = day[day["time"] <= cutoff].copy(), day[day["time"] > cutoff].copy()
-                metrics = calculate_metrics(past, cfg)
+                market_past = market_day[market_day["time"] <= cutoff] if not market_day.empty else None
+                metrics = calculate_metrics(past, cfg, benchmark_frame=market_past)
                 row = {"tradedate": replay_date, "as_of": f"{hhmm[:2]}:{hhmm[2:]}",
                     "symbol": str(item.symbol).zfill(6), "name": str(item.name), **metrics}
                 if not past.empty:
@@ -98,7 +83,8 @@ def run_akshare_replay(provider, as_of_times: list[str], config: ScanConfig | No
                     for minutes in (15, 30, 60):
                         target_time = cutoff + pd.Timedelta(minutes=minutes)
                         target_bars = future[future["time"] >= target_time]
-                        if not target_bars.empty and target_bars.iloc[0]["time"] <= target_time + pd.Timedelta(minutes=1):
+                        tolerance = pd.Timedelta(minutes=5)
+                        if not target_bars.empty and target_bars.iloc[0]["time"] <= target_time + tolerance:
                             row[f"return_{minutes}m_pct"] = round((float(target_bars.iloc[0]["price"]) / entry - 1) * 100, 4)
                         else: row[f"return_{minutes}m_pct"] = None
                     if not future.empty:
@@ -108,5 +94,6 @@ def run_akshare_replay(provider, as_of_times: list[str], config: ScanConfig | No
                 records.append(row)
     result = pd.DataFrame(records)
     if not result.empty and "score" in result.columns:
-        result = result.sort_values(["tradedate", "as_of", "eligible", "score"], ascending=[False, True, False, False], na_position="last")
+        result = result.sort_values(["tradedate", "as_of", "eligible", "score"],
+            ascending=[False, True, False, False], na_position="last")
     return result, ",".join(selected_dates)
