@@ -101,7 +101,17 @@ def calculate_metrics(frame: pd.DataFrame, cfg, benchmark_frame: pd.DataFrame | 
     peak = window["price"].cummax()
     max_drawdown_pct = float(((window["price"] / peak) - 1).min() * 100)
     vol_reference = cfg.max_volatility_pct_per_sqrt_min
-    volatility_score = float(np.clip(15 * (1 - volatility / max(vol_reference, 1e-9)), 0, 15)) if np.isfinite(volatility) else 0.0
+    # Spread trading needs movement: reward a tradable volatility band,
+    # while tapering both dead markets and disorderly volatility.
+    if np.isfinite(volatility):
+        if volatility < 0.15:
+            volatility_score = float(5.0 * volatility / 0.15)
+        elif volatility <= vol_reference:
+            volatility_score = float(5.0 + 10.0 * (volatility - 0.15) / max(vol_reference - 0.15, 1e-9))
+        else:
+            volatility_score = float(np.clip(15.0 * (1.0 - (volatility - vol_reference) / max(cfg.hard_volatility_pct_per_sqrt_min - vol_reference, 1e-9)), 0, 15))
+    else:
+        volatility_score = 0.0
 
     # Relative strength and synchronization versus CSI 300 (000300).
     market = normalize_benchmark_frame(benchmark_frame)
@@ -110,11 +120,14 @@ def calculate_metrics(frame: pd.DataFrame, cfg, benchmark_frame: pd.DataFrame | 
     market_available = False
     market_window_n = max(8, int(np.ceil(cfg.market_lookback_minutes / interval)))
     if not market.empty:
-        aligned = pd.merge(
-            df.tail(market_window_n + 1)[["time", "price"]].rename(columns={"price": "bond_price"}),
-            market[["time", "price"]].rename(columns={"price": "market_price"}),
-            on="time", how="inner",
-        ).tail(market_window_n + 1)
+        # Free bond and index feeds may timestamp the same 5-minute bar
+        # at slightly different edges. Match nearest bars within half a bar.
+        bond_slice = df.tail(market_window_n + 1)[["time", "price"]].rename(columns={"price": "bond_price"}).sort_values("time")
+        market_slice = market[["time", "price"]].rename(columns={"price": "market_price"}).sort_values("time")
+        tolerance = pd.Timedelta(minutes=max(1, int(np.ceil(interval / 2))))
+        aligned = pd.merge_asof(
+            bond_slice, market_slice, on="time", direction="nearest", tolerance=tolerance,
+        ).dropna(subset=["market_price"]).tail(market_window_n + 1)
         if len(aligned) >= 9:
             bond_ret = aligned["bond_price"].pct_change().dropna()
             market_ret = aligned["market_price"].pct_change().dropna()
@@ -172,6 +185,7 @@ def calculate_metrics(frame: pd.DataFrame, cfg, benchmark_frame: pd.DataFrame | 
         "above_vwap_ratio": round(above_ratio, 3), "price_vwap_deviation_pct": round(deviation_pct, 3),
         "max_below_vwap_pct": round(max_below_pct, 3), "amount_30m": round(amount_lookback, 2),
         "volatility_pct_per_sqrt_min": round(volatility, 4) if np.isfinite(volatility) else None,
+        "elasticity_score": round(volatility_score, 2),
         "max_drawdown_pct": round(max_drawdown_pct, 4),
         "market_correlation": round(market_corr, 3) if np.isfinite(market_corr) else None,
         "relative_strength_pct": round(relative_strength_pct, 4) if np.isfinite(relative_strength_pct) else None,
