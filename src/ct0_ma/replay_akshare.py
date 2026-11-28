@@ -1,6 +1,7 @@
 """Exploratory multi-session replay using real AKShare 5-minute bars."""
 from __future__ import annotations
 
+from dataclasses import replace
 import pandas as pd
 
 from .config import ScanConfig
@@ -43,6 +44,11 @@ def summarize_ranked_returns(result: pd.DataFrame, top_n: int = 3) -> pd.DataFra
 def run_akshare_replay(provider, as_of_times: list[str], config: ScanConfig | None = None,
                        top_universe: int = 80, days: int = 5) -> tuple[pd.DataFrame, str]:
     cfg = config or ScanConfig()
+    # Historical index-minute coverage is shorter/inconsistent across free feeds.
+    # Do not silently discard every historical bond signal when the index series
+    # is unavailable; keep benchmark fields missing and evaluate bond-only setup.
+    # Live scanner retains require_market_benchmark=True.
+    replay_cfg = replace(cfg, require_market_benchmark=False)
     if not as_of_times: raise ValueError("至少提供一个回放时点")
     if top_universe < 1 or days < 1: raise ValueError("top_universe和days必须大于0")
     universe = provider.get_universe().copy()
@@ -86,7 +92,7 @@ def run_akshare_replay(provider, as_of_times: list[str], config: ScanConfig | No
                 cutoff = pd.Timestamp(f"{replay_date} {hhmm[:2]}:{hhmm[2:]}")
                 past, future = day[day["time"] <= cutoff].copy(), day[day["time"] > cutoff].copy()
                 market_past = market_day[market_day["time"] <= cutoff] if not market_day.empty else None
-                metrics = calculate_metrics(past, cfg, benchmark_frame=market_past)
+                metrics = calculate_metrics(past, replay_cfg, benchmark_frame=market_past)
                 row = {"tradedate": replay_date, "as_of": f"{hhmm[:2]}:{hhmm[2:]}",
                     "symbol": str(item.symbol).zfill(6), "name": str(item.name), **metrics}
                 if not past.empty:
