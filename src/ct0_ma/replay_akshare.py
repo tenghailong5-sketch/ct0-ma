@@ -11,6 +11,46 @@ from .config import ScanConfig
 from .indicators import calculate_metrics, normalize_minute_frame
 
 
+def summarize_ranked_returns(result: pd.DataFrame, top_n: int = 3) -> pd.DataFrame:
+    """Compare score-ranked top-N signals with the remaining eligible signals.
+
+    Each metric uses only non-null forward-return observations and reports its
+    own sample count. Different as-of observations are not independent trades.
+    """
+    columns = ["as_of", "group", "horizon", "n", "mean_pct", "median_pct", "win_rate_pct"]
+    if result.empty or not {"eligible", "score", "as_of"}.issubset(result.columns):
+        return pd.DataFrame(columns=columns)
+
+    signals = result[result["eligible"] == True].copy()
+    if signals.empty:
+        return pd.DataFrame(columns=columns)
+    signals["rank"] = signals.groupby("as_of")["score"].rank(
+        method="first", ascending=False
+    )
+    signals["group"] = signals["rank"].map(
+        lambda rank: f"top_{top_n}" if rank <= top_n else "remaining"
+    )
+
+    rows = []
+    for (as_of, group_name), group in signals.groupby(["as_of", "group"], sort=True):
+        for horizon in ("return_15m_pct", "return_30m_pct", "return_60m_pct", "close_return_pct"):
+            if horizon not in group:
+                continue
+            values = pd.to_numeric(group[horizon], errors="coerce").dropna()
+            if values.empty:
+                continue
+            rows.append({
+                "as_of": as_of,
+                "group": group_name,
+                "horizon": horizon,
+                "n": int(len(values)),
+                "mean_pct": round(float(values.mean()), 4),
+                "median_pct": round(float(values.median()), 4),
+                "win_rate_pct": round(float((values > 0).mean() * 100), 2),
+            })
+    return pd.DataFrame(rows, columns=columns)
+
+
 def run_akshare_replay(provider, as_of_times: list[str], config: ScanConfig | None = None,
                        top_universe: int = 80) -> tuple[pd.DataFrame, str]:
     cfg = config or ScanConfig()
@@ -62,9 +102,14 @@ def run_akshare_replay(provider, as_of_times: list[str], config: ScanConfig | No
                     entry = float(past.iloc[-1]["price"])
                     row["entry_price"] = entry
                     for minutes in (15, 30, 60):
-                        if len(future) >= minutes:
+                        target_time = cutoff + pd.Timedelta(minutes=minutes)
+                        target_bars = future[future["time"] >= target_time]
+                        # Do not silently turn missing bars or lunch breaks into a
+                        # longer holding period. Allow at most one minute of delay.
+                        if not target_bars.empty and target_bars.iloc[0]["time"] <= target_time + pd.Timedelta(minutes=1):
+                            target_price = float(target_bars.iloc[0]["price"])
                             row[f"return_{minutes}m_pct"] = round(
-                                (float(future.iloc[minutes - 1]["price"]) / entry - 1) * 100, 4
+                                (target_price / entry - 1) * 100, 4
                             )
                         else:
                             row[f"return_{minutes}m_pct"] = None
