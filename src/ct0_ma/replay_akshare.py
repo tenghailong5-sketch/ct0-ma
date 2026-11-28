@@ -64,7 +64,11 @@ def run_akshare_replay(provider, as_of_times: list[str], config: ScanConfig | No
         try:
             fetch_bars = getattr(provider, "get_replay_bars", provider.get_minute_bars)
             bars = normalize_minute_frame(fetch_bars(str(item.symbol)))
-            if bars.empty: continue
+            if bars.empty:
+                records.append({"tradedate": "", "as_of": "", "symbol": str(item.symbol).zfill(6),
+                    "name": str(item.name), "eligible": False,
+                    "reason": "分钟历史接口返回空数据；未取得该转债可复盘K线"})
+                continue
             bars = bars.copy()
             bars["tradedate"] = bars["time"].dt.strftime("%Y-%m-%d")
             available_dates.update(bars["tradedate"].dropna().unique().tolist())
@@ -74,6 +78,10 @@ def run_akshare_replay(provider, as_of_times: list[str], config: ScanConfig | No
             records.append({"tradedate": "", "symbol": str(item.symbol).zfill(6), "name": str(item.name),
                 "eligible": False, "reason": f"分钟历史数据获取失败: {type(exc).__name__}: {exc}"})
     selected_dates = sorted(available_dates, reverse=True)[:days]
+    if not selected_dates:
+        records.append({"tradedate": "", "as_of": "", "symbol": "", "name": "",
+            "eligible": False,
+            "reason": f"未取得任何转债历史分钟数据；当前成交额前{top_universe}只均无可用历史K线或请求失败"})
     benchmark_all = pd.DataFrame()
     try:
         benchmark_fetch = getattr(provider, "get_market_benchmark_bars", None)
