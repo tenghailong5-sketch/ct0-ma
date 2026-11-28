@@ -15,13 +15,20 @@ def _latest_bar_time(frame: pd.DataFrame, timezone: str = "Asia/Shanghai"):
     df = frame.rename(columns={k: v for k, v in aliases.items() if k in frame.columns})
     if "time" not in df.columns:
         return None
-    values = pd.to_datetime(df["time"], errors="coerce").dropna()
-    if values.empty:
-        return None
-    latest = pd.Timestamp(values.max())
-    if latest.tzinfo is None:
-        return latest.tz_localize(timezone)
-    return latest.tz_convert(timezone)
+    parsed = []
+    for value in df["time"]:
+        try:
+            stamp = pd.Timestamp(value)
+            if pd.isna(stamp):
+                continue
+            if stamp.tzinfo is None:
+                stamp = stamp.tz_localize(timezone)
+            else:
+                stamp = stamp.tz_convert(timezone)
+            parsed.append(stamp)
+        except (TypeError, ValueError, OverflowError):
+            continue
+    return max(parsed) if parsed else None
 
 
 def diagnose_provider(provider, sample_size: int = 5, now=None) -> dict:
