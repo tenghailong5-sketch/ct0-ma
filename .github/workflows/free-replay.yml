@@ -1,6 +1,13 @@
 name: CT0-MA Free Historical Replay
 
 on:
+  push:
+    paths:
+      - ".github/workflows/free-replay.yml"
+      - "src/ct0_ma/replay_akshare.py"
+      - "src/ct0_ma/cli.py"
+      - "src/ct0_ma/indicators.py"
+      - "src/ct0_ma/data/akshare_provider.py"
   workflow_dispatch:
     inputs:
       top_universe:
@@ -37,9 +44,9 @@ jobs:
       - name: Replay latest available minute session
         run: |
           ct0-ma replay-free \
-            --top-universe "${{ inputs.top_universe }}" \
-            --as-of-times "${{ inputs.as_of_times }}" \
-            --min-score "${{ inputs.min_score }}"
+            --top-universe "${{ inputs.top_universe || '80' }}" \
+            --as-of-times "${{ inputs.as_of_times || '10:00,10:30,11:00,14:00,14:30' }}" \
+            --min-score "${{ inputs.min_score || '75' }}"
       - name: Upload replay CSV
         if: always()
         uses: actions/upload-artifact@v4
