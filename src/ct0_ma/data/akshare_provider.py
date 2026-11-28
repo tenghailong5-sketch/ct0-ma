@@ -37,10 +37,10 @@ class AkshareProvider:
     """AKShare adapter. Network errors are surfaced, never replaced by fake data."""
 
     def get_universe(self):
-        return normalize_universe(ak.bond_zh_hs_cov_spot())
+        return normalize_universe(ak.bond_cb_realtime_sina())
 
     def get_minute_bars(self, symbol: str):
-        return ak.bond_zh_hs_cov_min(
+        return ak.bond_cb_hist_min_em(
             symbol=str(symbol).zfill(6), period="1", adjust="",
             start_date="1979-09-01 09:30:00",
             end_date="2222-01-01 15:00:00",
