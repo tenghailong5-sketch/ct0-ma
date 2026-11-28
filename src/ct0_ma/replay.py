@@ -33,7 +33,7 @@ def run_historical_replay(provider, dates: list[str], as_of: str,
             continue
 
         symbols = snapshot["symbol"].dropna().astype(str).str.strip().str.upper()
-        symbols = sorted(set(symbols[symbols != ""]))
+        symbols = symbols[symbols != ""].drop_duplicates().tolist()
         total_symbols = len(symbols)
         if max_bonds:
             symbols = symbols[:max_bonds]
