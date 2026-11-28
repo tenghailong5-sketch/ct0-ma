@@ -20,6 +20,11 @@ on:
         required: true
         default: "10:00,10:30,11:00,14:00,14:30"
         type: string
+      days:
+        description: "Number of latest available trading sessions (1-30)"
+        required: true
+        default: "5"
+        type: string
       min_score:
         description: "Minimum model score"
         required: true
@@ -46,7 +51,8 @@ jobs:
           ct0-ma replay-free \
             --top-universe "${{ inputs.top_universe || '80' }}" \
             --as-of-times "${{ inputs.as_of_times || '10:00,10:30,11:00,14:00,14:30' }}" \
-            --min-score "${{ inputs.min_score || '75' }}"
+            --min-score "${{ inputs.min_score || '75' }}" \
+            --days "${{ inputs.days || '5' }}"
       - name: Upload replay CSV
         if: always()
         uses: actions/upload-artifact@v4
