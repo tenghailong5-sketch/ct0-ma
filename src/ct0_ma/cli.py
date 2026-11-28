@@ -26,6 +26,22 @@ def scan(top_universe: int = 80, min_amount: float = 20_000_000, min_score: floa
     typer.echo(f"完整扫描报告: {path}")
 
 
+
+@app.command()
+def diagnose(sample_size: int = typer.Option(5, min=1, max=20, help="按快照成交额抽样测试分钟接口")):
+    """诊断免费行情源；展示真实返回字段、时间和接口错误，不生成模拟数据。"""
+    report = diagnose_provider(AkshareProvider(), sample_size=sample_size)
+    typer.echo(f"抓取时间(北京时间): {report['fetched_at']}")
+    typer.echo(f"市场日期: {report['market_date']}")
+    typer.echo(f"快照条数: {report['snapshot_rows']}；有效价格/成交额: {report['snapshot_valid_price_amount_rows']}")
+    typer.echo(f"快照字段: {report['snapshot_columns']}")
+    typer.echo(f"价格缺失率: {report['snapshot_missing_price_ratio']}；成交额缺失率: {report['snapshot_missing_amount_ratio']}")
+    for item in report["minute_probes"]:
+        typer.echo(str(item))
+    if not any(item.get("fresh_for_today") for item in report["minute_probes"]):
+        typer.echo("结论: 本次未验证到当日分钟行情；不得作为实时买点扫描。")
+
+
 @app.command()
 def replay(
     dates: str = typer.Option(..., help="历史交易日，逗号分隔，格式YYYYMMDD"),
