@@ -10,14 +10,18 @@ def normalize_universe(frame: pd.DataFrame) -> pd.DataFrame:
 
     aliases = {
         "代码": "symbol", "转债代码": "symbol", "证券代码": "symbol",
-        "symbol": "symbol", "code": "symbol",
+        "symbol": "symbol",
         "名称": "name", "转债名称": "name", "证券名称": "name",
         "name": "name",
         "最新价": "trade", "现价": "trade", "trade": "trade", "price": "trade",
         "成交额": "amount", "成交金额": "amount", "amount": "amount",
     }
     rename = {column: aliases[column] for column in frame.columns if column in aliases}
+    if "symbol" not in frame.columns and "code" in frame.columns:
+        rename["code"] = "symbol"
     df = frame.rename(columns=rename).copy()
+    # Avoid duplicate canonical columns when source includes both symbol and code.
+    df = df.loc[:, ~df.columns.duplicated()]
     required = {"symbol", "name", "trade", "amount"}
     missing = required - set(df.columns)
     if missing:
