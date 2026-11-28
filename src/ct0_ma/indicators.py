@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
 
+
 def normalize_minute_frame(frame: pd.DataFrame) -> pd.DataFrame:
     if frame is None or frame.empty:
         return pd.DataFrame()
@@ -24,11 +25,13 @@ def normalize_minute_frame(frame: pd.DataFrame) -> pd.DataFrame:
     df = df[(df["volume"] > 0) & (df["amount"] > 0) & (df["price"] > 0)]
     return df.sort_values("time").drop_duplicates("time").reset_index(drop=True)
 
+
 def calc_vwap(df: pd.DataFrame, lot_size: int = 10) -> pd.Series:
     # AKShare convertible-bond minute volume is in lots; one lot = 10 bonds.
     qty = pd.to_numeric(df["volume"], errors="coerce").cumsum() * lot_size
     amount = pd.to_numeric(df["amount"], errors="coerce").cumsum()
     return amount.div(qty.replace(0, np.nan))
+
 
 def calculate_metrics(frame: pd.DataFrame, cfg) -> dict:
     df = normalize_minute_frame(frame)
@@ -65,11 +68,12 @@ def calculate_metrics(frame: pd.DataFrame, cfg) -> dict:
     hard_ok = (
         slope > 0 and above_ratio >= cfg.min_above_ratio
         and cfg.min_price_vwap_ratio <= price_vwap_ratio <= cfg.max_price_vwap_ratio
-        and amount_30m >= cfg.min_amount / 13
+        and amount_30m >= cfg.min_amount_30m
     )
+    passed = bool(hard_ok and score >= cfg.min_score)
     return {
-        "eligible": bool(hard_ok and score >= cfg.min_score),
-        "reason": "符合首版买点观察条件" if hard_ok and score >= cfg.min_score else "未通过硬性门槛或评分",
+        "eligible": passed,
+        "reason": "符合首版买点观察条件" if passed else "未通过硬性门槛或评分",
         "score": round(score, 2),
         "price": round(current_price, 4),
         "vwap": round(current_vwap, 4),
@@ -78,5 +82,5 @@ def calculate_metrics(frame: pd.DataFrame, cfg) -> dict:
         "price_vwap_deviation_pct": round(deviation_pct, 3),
         "max_below_vwap_pct": round(max_below_pct, 3),
         "amount_30m": round(amount_30m, 2),
-        "signal": "等待回踩企稳后重新转强，不追高" if hard_ok and score >= cfg.min_score else "不提示买点",
+        "signal": "符合观察条件；等待回踩企稳后重新转强，不追高" if passed else "不提示买点",
     }
