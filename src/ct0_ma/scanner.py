@@ -1,0 +1,45 @@
+from pathlib import Path
+from datetime import datetime
+import pandas as pd
+from .config import ScanConfig
+from .indicators import calculate_metrics
+
+class Scanner:
+    def __init__(self, provider, config: ScanConfig | None = None):
+        self.provider = provider
+        self.config = config or ScanConfig()
+
+    def run(self) -> pd.DataFrame:
+        universe = self.provider.get_universe().copy()
+        required = {"symbol", "name", "trade", "amount"}
+        if not required.issubset(universe.columns):
+            raise RuntimeError(f"实时列表字段不符合预期，缺少: {sorted(required - set(universe.columns))}")
+        universe["trade"] = pd.to_numeric(universe["trade"], errors="coerce")
+        universe["amount"] = pd.to_numeric(universe["amount"], errors="coerce")
+        universe = universe.dropna(subset=["trade", "amount"])
+        universe = universe[(universe["trade"] > 0) & (universe["amount"] >= self.config.min_amount)]
+        universe = universe.sort_values("amount", ascending=False).head(self.config.top_universe)
+
+        rows = []
+        for i, item in enumerate(universe.itertuples(index=False), start=1):
+            try:
+                metrics = calculate_metrics(self.provider.get_minute_bars(item.symbol), self.config)
+                rows.append({"symbol": item.symbol, "name": item.name, **metrics})
+            except Exception as exc:
+                rows.append({"symbol": item.symbol, "name": item.name, "eligible": False,
+                             "reason": f"数据获取/计算失败: {type(exc).__name__}: {exc}"})
+            if i < len(universe):
+                self.provider.pause(self.config.request_pause_seconds)
+
+        result = pd.DataFrame(rows)
+        if not result.empty and "score" in result:
+            result = result.sort_values(["eligible", "score"], ascending=[False, False], na_position="last")
+        return result
+
+    @staticmethod
+    def save_report(result: pd.DataFrame, directory: str = "reports") -> Path:
+        out_dir = Path(directory)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        path = out_dir / f"{datetime.now():%Y-%m-%d}_candidates.csv"
+        result.to_csv(path, index=False, encoding="utf-8-sig")
+        return path
