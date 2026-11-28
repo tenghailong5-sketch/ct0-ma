@@ -91,7 +91,7 @@ def replay_free(
     min_score: float = typer.Option(75.0),
     days: int = typer.Option(5, min=1, max=30, help="最近可获取交易日数量"),
 ):
-    """用AKShare可获取的多日1分钟历史行情做探索性复盘，不需要Meoz Key。"""
+    """用AKShare可获取的多日5分钟历史行情做探索性复盘，不需要Meoz Key。"""
     times = [x.strip() for x in as_of_times.split(",") if x.strip()]
     cfg = ScanConfig(min_score=min_score)
     result, tradedate = run_akshare_replay(AkshareProvider(), times, cfg, top_universe, days)
