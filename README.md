@@ -46,3 +46,22 @@ ct0-ma scan --top-universe 80 --min-amount 20000000 --min-score 75
 
 ## 风险
 可转债存在价格波动、流动性、溢价率、强赎、停牌及临停风险。模型信号不是收益保证。交易前自行核对交易状态、公告和券商盘口；手续费与滑点会影响实际结果。
+
+
+## 可选数据源：Meoz 猫头鹰数据
+
+已增加独立适配器 `ct0_ma.data.meoz_provider.MeozProvider`，支持：
+- 日内可转债1分钟数据；
+- 指定交易日、指定HHMM时点的历史全市场分钟快照；
+- 单只可转债指定交易日分钟序列，并可按as_of截断，避免读取时点之后的数据。
+
+使用前设置环境变量 `MEOZ_API_KEY`。历史回放示例：
+
+```python
+from ct0_ma.data.meoz_provider import MeozProvider
+provider = MeozProvider(historical=True)
+market = provider.get_market_snapshot("20261127", "1000")
+bars = provider.get_minute_bars("123196.SZ", "20261127", as_of="1000")
+```
+
+注意：该适配器目前是独立数据客户端，尚未接入默认扫描器；必须先用有效API Key实测响应字段、覆盖率、时点边界及与AKShare的一致性。猫头鹰接口单次最多返回6000行，历史接口要求显式指定交易日；不同套餐分钟历史覆盖年限不同。未验证前不得将其标记为生产可用数据源。
