@@ -27,6 +27,7 @@ class Scanner:
         trading_date = datetime.now(ZoneInfo("Asia/Shanghai")).date()
         universe = self.provider.get_universe().copy()
         universe_source = universe.attrs.get("data_source", "unknown")
+        universe_rows_before_filters = int(len(universe))
         universe_complete = bool(universe.attrs.get("universe_complete", True))
         universe_warning = universe.attrs.get("universe_warning", "")
         required = {"symbol", "name", "trade", "amount"}
@@ -48,7 +49,7 @@ class Scanner:
             metadata = {
                 "universe_source": universe_source,
                 "universe_complete": universe_complete,
-                "universe_rows_before_filters": int(len(self.provider.get_universe())) if False else None,
+                "universe_rows_before_filters": universe_rows_before_filters,
                 "universe_warning": universe_warning,
             }
             try:
