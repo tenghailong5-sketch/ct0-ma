@@ -1,9 +1,15 @@
+from pathlib import Path
+from datetime import datetime
 import typer
+
 from .config import ScanConfig
 from .scanner import Scanner
 from .data.akshare_provider import AkshareProvider
+from .data.meoz_provider import MeozProvider
+from .replay import run_historical_replay
 
 app = typer.Typer(help="CT0-MA 可转债日内均线买点扫描器")
+
 
 @app.command()
 def scan(top_universe: int = 80, min_amount: float = 20_000_000, min_score: float = 75.0):
@@ -18,6 +24,42 @@ def scan(top_universe: int = 80, min_amount: float = 20_000_000, min_score: floa
     else:
         typer.echo(candidates.to_string(index=False))
     typer.echo(f"完整扫描报告: {path}")
+
+
+@app.command()
+def replay(
+    dates: str = typer.Option(..., help="历史交易日，逗号分隔，格式YYYYMMDD"),
+    as_of: str = typer.Option("10:00", help="历史截断时点，HH:MM，例如10:00"),
+    max_bonds: int = typer.Option(100, help="每个交易日最多扫描债券数；0表示扫描快照全部标的"),
+    min_score: float = typer.Option(75.0, help="评分门槛"),
+):
+    """使用Meoz历史分钟数据按指定时点回放；不读取时点之后的行情。"""
+    date_list = [item.strip() for item in dates.split(",") if item.strip()]
+    for item in date_list:
+        if len(item) != 8 or not item.isdigit():
+            raise typer.BadParameter(f"日期格式错误: {item}，应为YYYYMMDD")
+    if len(as_of.replace(":", "")) != 4 or not as_of.replace(":", "").isdigit():
+        raise typer.BadParameter("as_of必须为HH:MM或HHMM格式")
+    if max_bonds < 0:
+        raise typer.BadParameter("max_bonds不能小于0")
+
+    provider = MeozProvider(historical=True)
+    cfg = ScanConfig(min_score=min_score)
+    result = run_historical_replay(provider, date_list, as_of, cfg, max_bonds)
+    Path("reports").mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    path = Path("reports") / f"historical_replay_{stamp}.csv"
+    result.to_csv(path, index=False, encoding="utf-8-sig")
+
+    candidates = result[result["eligible"] == True] if not result.empty and "eligible" in result else result
+    typer.echo(f"历史回放时点: {','.join(date_list)} {as_of}")
+    typer.echo(f"记录数: {len(result)}")
+    if candidates.empty:
+        typer.echo("没有通过条件的标的，或历史数据不可用；请检查逐行reason，不会自动放宽门槛。")
+    else:
+        typer.echo(candidates.to_string(index=False))
+    typer.echo(f"完整回放报告: {path}")
+
 
 if __name__ == "__main__":
     app()
