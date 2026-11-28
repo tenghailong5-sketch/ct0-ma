@@ -16,7 +16,7 @@ class ScanConfig:
     min_bars: int = 20
     request_pause_seconds: float = 0.25
     lot_size: int = 10
-    max_volatility_pct_per_sqrt_min: float = 0.45
-    hard_volatility_pct_per_sqrt_min: float = 0.75
+    max_volatility_pct_per_sqrt_min: float = 0.55
+    hard_volatility_pct_per_sqrt_min: float = 1.00
     max_market_correlation: float = 0.90
     require_market_benchmark: bool = True
