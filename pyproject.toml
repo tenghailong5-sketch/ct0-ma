@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ct0-ma"
+version = "0.1.0"
+description = "Intraday VWAP trend entry scanner for China convertible bonds"
+requires-python = ">=3.10"
+dependencies = ["akshare>=1.16.0", "pandas>=2.0", "numpy>=1.24", "typer>=0.12"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+ct0-ma = "ct0_ma.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
