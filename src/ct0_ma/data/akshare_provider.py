@@ -1,12 +1,13 @@
+import os
 import time
 import pandas as pd
 import akshare as ak
 
 
-def normalize_universe(frame: pd.DataFrame) -> pd.DataFrame:
-    """Normalize AKShare's Chinese spot-list columns to stable internal names."""
+def normalize_universe(frame: pd.DataFrame, source: str = "sina") -> pd.DataFrame:
+    """Normalize live convertible-bond snapshots and preserve source semantics."""
     if frame is None or frame.empty:
-        raise RuntimeError("AKShare实时可转债列表为空")
+        raise RuntimeError("实时可转债列表为空")
     aliases = {
         "代码": "symbol", "转债代码": "symbol", "证券代码": "symbol", "symbol": "symbol",
         "名称": "name", "转债名称": "name", "证券名称": "name", "name": "name",
@@ -25,6 +26,9 @@ def normalize_universe(frame: pd.DataFrame) -> pd.DataFrame:
     df["name"] = df["name"].astype(str).str.strip()
     df["trade"] = pd.to_numeric(df["trade"], errors="coerce")
     df["amount"] = pd.to_numeric(df["amount"], errors="coerce")
+    # Jisilu reports turnover in 万元; internal convention is 元.
+    if source == "jisilu":
+        df["amount"] = df["amount"] * 10_000
     normalized = df.dropna(subset=["trade", "amount"])
     normalized = normalized[(normalized["trade"] > 0) & (normalized["amount"] >= 0)].copy()
     if normalized.empty:
@@ -33,24 +37,36 @@ def normalize_universe(frame: pd.DataFrame) -> pd.DataFrame:
 
 
 class AkshareProvider:
-    """AKShare adapter with a second endpoint for the live universe snapshot.
+    """Live snapshots use Sina first, with Jisilu as a clearly-labelled fallback.
 
-    The fallback covers the snapshot only. Minute bars still come from the
-    Eastmoney endpoint and are never fabricated or replaced with daily bars.
+    Without JISILU_COOKIE, Jisilu only returns its first 30 rows. That partial
+    snapshot is never labelled as a complete market universe. Minute bars
+    remain on the Eastmoney endpoint; no daily bars or synthetic values are
+    substituted for minute data.
     """
     def get_universe(self):
         errors = []
-        sources = (
-            ("sina", lambda: ak.bond_cb_realtime_sina()),
-            ("eastmoney", lambda: ak.bond_zh_hs_cov_spot()),
-        )
-        for source, fetch in sources:
-            try:
-                result = normalize_universe(fetch())
-                result.attrs["data_source"] = source
-                return result
-            except Exception as exc:
-                errors.append(f"{source}: {type(exc).__name__}: {exc}")
+        try:
+            result = normalize_universe(ak.bond_cb_realtime_sina(), source="sina")
+            result.attrs["data_source"] = "sina"
+            result.attrs["universe_complete"] = True
+            return result
+        except Exception as exc:
+            errors.append(f"sina: {type(exc).__name__}: {exc}")
+
+        cookie = os.getenv("JISILU_COOKIE", "")
+        try:
+            raw = ak.bond_cb_jsl(cookie=cookie)
+            result = normalize_universe(raw, source="jisilu")
+            result.attrs["data_source"] = "jisilu"
+            result.attrs["universe_complete"] = bool(cookie) or len(result) > 30
+            result.attrs["universe_warning"] = (
+                "" if result.attrs["universe_complete"]
+                else "集思录未配置Cookie，仅返回前30只；本次不是全市场扫描"
+            )
+            return result
+        except Exception as exc:
+            errors.append(f"jisilu: {type(exc).__name__}: {exc}")
         raise RuntimeError("所有可转债实时列表来源均失败；" + " | ".join(errors))
 
     def get_minute_bars(self, symbol: str):
