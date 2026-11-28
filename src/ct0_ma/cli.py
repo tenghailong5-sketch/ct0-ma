@@ -8,7 +8,7 @@ from .scanner import Scanner
 from .data.akshare_provider import AkshareProvider
 from .data.meoz_provider import MeozProvider
 from .replay import run_historical_replay
-from .replay_akshare import run_akshare_replay
+from .replay_akshare import run_akshare_replay, summarize_ranked_returns
 from .data.diagnostics import diagnose_provider
 
 app = typer.Typer(help="CT0-MA 可转债日内均线买点扫描器")
@@ -111,6 +111,12 @@ def replay_free(
                     if col in passed and passed[col].notna().any():
                         typer.echo(f"  信号样本{col}均值: {passed[col].mean():.3f}%")
                 typer.echo(passed[["symbol", "name", "score", "entry_price", "return_15m_pct", "return_30m_pct", "return_60m_pct", "close_return_pct"]].to_string(index=False))
+        typer.echo("评分前三 vs 其他信号（各指标仅统计有效样本；跨时点样本并非独立交易）:")
+        comparison = summarize_ranked_returns(result)
+        if comparison.empty:
+            typer.echo("没有足够的有效信号用于评分排序比较。")
+        else:
+            typer.echo(comparison.to_string(index=False))
     typer.echo(f"完整复盘报告: {path}")
 
 
