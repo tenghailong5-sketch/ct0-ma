@@ -1,5 +1,6 @@
 from pathlib import Path
 from datetime import datetime
+import json
 import typer
 
 from .config import ScanConfig
@@ -32,6 +33,10 @@ def scan(top_universe: int = 80, min_amount: float = 20_000_000, min_score: floa
 def diagnose(sample_size: int = typer.Option(5, min=1, max=20, help="按快照成交额抽样测试分钟接口")):
     """诊断免费行情源；展示真实返回字段、时间和接口错误，不生成模拟数据。"""
     report = diagnose_provider(AkshareProvider(), sample_size=sample_size)
+    Path("reports").mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    report_path = Path("reports") / f"market_diagnostics_{stamp}.json"
+    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     typer.echo(f"抓取时间(北京时间): {report['fetched_at']}")
     typer.echo(f"市场日期: {report['market_date']}")
     typer.echo(f"快照条数: {report['snapshot_rows']}；有效价格/成交额: {report['snapshot_valid_price_amount_rows']}")
@@ -41,6 +46,7 @@ def diagnose(sample_size: int = typer.Option(5, min=1, max=20, help="按快照�
         typer.echo(str(item))
     if not any(item.get("fresh_for_today") for item in report["minute_probes"]):
         typer.echo("结论: 本次未验证到当日分钟行情；不得作为实时买点扫描。")
+    typer.echo(f"诊断JSON报告: {report_path}")
 
 
 @app.command()
