@@ -45,3 +45,43 @@ def test_normalize_chinese_spot_columns_and_keep_code_string():
 def test_universe_missing_required_columns_fails_loudly():
     with pytest.raises(RuntimeError, match="实际字段"):
         normalize_universe(pd.DataFrame({"代码": ["110001"], "名称": ["测试"]}))
+
+
+
+def test_market_synchronization_without_relative_strength_is_rejected():
+    frame = sample_frame(35)
+    times = pd.to_datetime(frame["时间"])
+    i = range(35)
+    prices = [100 + 0.02 * n + 0.001 * n * n + 0.03 * __import__("math").sin(n) for n in i]
+    frame["最新价"] = prices
+    frame["收盘"] = prices
+    benchmark = pd.DataFrame({"时间": times, "收盘": prices})
+    result = calculate_metrics(frame, ScanConfig(min_score=0), benchmark_frame=benchmark)
+    assert result["market_benchmark_available"] is True
+    assert result["market_correlation"] >= 0.90
+    assert result["relative_strength_pct"] <= 0.01
+    assert result["eligible"] is False
+    assert "高度同步" in result["reason"]
+
+
+def test_high_short_term_volatility_is_hard_rejected():
+    frame = sample_frame(35)
+    prices = [100 + n * 0.5 + (1 if n % 2 else -1) * 1.5 for n in range(35)]
+    frame["最新价"] = prices
+    frame["收盘"] = prices
+    benchmark = pd.DataFrame({
+        "时间": pd.to_datetime(frame["时间"]),
+        "收盘": [100 + n * 0.01 for n in range(35)],
+    })
+    result = calculate_metrics(frame, ScanConfig(min_score=0), benchmark_frame=benchmark)
+    assert result["volatility_pct_per_sqrt_min"] > ScanConfig().hard_volatility_pct_per_sqrt_min
+    assert result["eligible"] is False
+    assert "波动过大" in result["reason"]
+
+
+def test_five_minute_replay_scales_windows_to_elapsed_minutes():
+    frame = sample_frame(8)
+    frame["时间"] = pd.date_range("2026-01-01 09:30", periods=8, freq="5min")
+    result = calculate_metrics(frame, ScanConfig(min_score=0))
+    assert result["bar_interval_minutes"] == 5
+    assert "观察窗口不足" not in result.get("reason", "")
