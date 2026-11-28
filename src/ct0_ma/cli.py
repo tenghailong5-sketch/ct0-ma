@@ -89,17 +89,18 @@ def replay_free(
     top_universe: int = typer.Option(80, min=1, max=328),
     as_of_times: str = typer.Option("10:00,10:30,11:00,14:00,14:30"),
     min_score: float = typer.Option(75.0),
+    days: int = typer.Option(5, min=1, max=30, help="最近可获取交易日数量"),
 ):
-    """用AKShare可获取的最近交易日1分钟历史行情做单日探索性复盘，不需要Meoz Key。"""
+    """用AKShare可获取的多日1分钟历史行情做探索性复盘，不需要Meoz Key。"""
     times = [x.strip() for x in as_of_times.split(",") if x.strip()]
     cfg = ScanConfig(min_score=min_score)
-    result, tradedate = run_akshare_replay(AkshareProvider(), times, cfg, top_universe)
+    result, tradedate = run_akshare_replay(AkshareProvider(), times, cfg, top_universe, days)
     Path("reports").mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     path = Path("reports") / f"free_replay_{stamp}.csv"
     result.to_csv(path, index=False, encoding="utf-8-sig")
-    typer.echo(f"复盘行情日期: {tradedate or '未取得'}；股票池: 当前成交额排名前{top_universe}只")
-    typer.echo("注意：当前股票池不是历史时点成分股，属于单日探索性复盘，不是无偏历史回测。")
+    typer.echo(f"复盘行情日期: {tradedate or '未取得'}；目标交易日数:{days}；股票池: 当前成交额排名前{top_universe}只")
+    typer.echo("注意：当前股票池不是历史时点成分股，属于多日探索性复盘，仍有幸存者偏差，不是无偏历史回测。")
     if result.empty:
         typer.echo("没有取得可复盘分钟数据。")
     else:
