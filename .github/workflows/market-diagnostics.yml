@@ -1,6 +1,12 @@
 name: CT0-MA Live Market Diagnostics
 
 on:
+  push:
+    paths:
+      - ".github/workflows/market-diagnostics.yml"
+      - "src/ct0_ma/data/**"
+      - "src/ct0_ma/cli.py"
+      - "pyproject.toml"
   workflow_dispatch:
     inputs:
       sample_size:
@@ -25,7 +31,7 @@ jobs:
       - name: Install project
         run: pip install .
       - name: Probe public market data providers
-        run: ct0-ma diagnose --sample-size "${{ inputs.sample_size }}"
+        run: ct0-ma diagnose --sample-size "${{ inputs.sample_size || '5' }}"
       - name: Upload diagnostic report
         if: always()
         uses: actions/upload-artifact@v4
