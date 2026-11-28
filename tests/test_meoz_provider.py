@@ -31,3 +31,19 @@ def test_meoz_market_snapshot_requests_exact_minute():
     provider._query = fake_query
     provider.get_market_snapshot("20261127", "10:00")
     assert captured == {"tradedate": "20261127", "trademin": "1000"}
+
+
+def test_meoz_field_names_normalize_for_metrics():
+    from ct0_ma.indicators import normalize_minute_frame
+
+    raw = pd.DataFrame({
+        "time": pd.date_range("2026-11-27 09:30", periods=35, freq="min"),
+        "vol": [100] * 35,
+        "amount": [100_000] * 35,
+        "close": [100 + i * 0.02 for i in range(35)],
+        "vwap": [100 + i * 0.01 for i in range(35)],
+    })
+    normalized = normalize_minute_frame(raw)
+    assert len(normalized) == 35
+    assert {"time", "volume", "amount", "price"}.issubset(normalized.columns)
+    assert normalized["volume"].iloc[-1] == 100
