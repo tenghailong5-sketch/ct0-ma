@@ -30,7 +30,7 @@ def scan(top_universe: int = 80, min_amount: float = 20_000_000, min_score: floa
 def replay(
     dates: str = typer.Option(..., help="历史交易日，逗号分隔，格式YYYYMMDD"),
     as_of: str = typer.Option("10:00", help="历史截断时点，HH:MM，例如10:00"),
-    max_bonds: int = typer.Option(100, help="每个交易日最多扫描债券数；0表示扫描快照全部标的"),
+    max_bonds: int = typer.Option(0, help="每个交易日最多扫描债券数；0表示扫描快照全部标的"),
     min_score: float = typer.Option(75.0, help="评分门槛"),
 ):
     """使用Meoz历史分钟数据按指定时点回放；不读取时点之后的行情。"""
