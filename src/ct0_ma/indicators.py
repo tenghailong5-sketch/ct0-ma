@@ -111,7 +111,7 @@ def calculate_metrics(frame: pd.DataFrame, cfg, benchmark_frame: pd.DataFrame | 
     market_window_n = max(8, int(np.ceil(cfg.market_lookback_minutes / interval)))
     if not market.empty:
         aligned = pd.merge(
-            window[["time", "price"]].rename(columns={"price": "bond_price"}),
+            df.tail(market_window_n + 1)[["time", "price"]].rename(columns={"price": "bond_price"}),
             market[["time", "price"]].rename(columns={"price": "market_price"}),
             on="time", how="inner",
         ).tail(market_window_n + 1)
