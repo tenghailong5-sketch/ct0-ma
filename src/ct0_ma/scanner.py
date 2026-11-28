@@ -26,6 +26,9 @@ class Scanner:
     def run(self) -> pd.DataFrame:
         trading_date = datetime.now(ZoneInfo("Asia/Shanghai")).date()
         universe = self.provider.get_universe().copy()
+        universe_source = universe.attrs.get("data_source", "unknown")
+        universe_complete = bool(universe.attrs.get("universe_complete", True))
+        universe_warning = universe.attrs.get("universe_warning", "")
         required = {"symbol", "name", "trade", "amount"}
         if not required.issubset(universe.columns):
             raise RuntimeError(f"实时列表字段不符合预期，缺少: {sorted(required - set(universe.columns))}")
@@ -42,19 +45,26 @@ class Scanner:
             benchmark_error = f"沪深300指数数据获取失败: {type(exc).__name__}: {exc}"
         rows = []
         for i, item in enumerate(universe.itertuples(index=False), start=1):
+            metadata = {
+                "universe_source": universe_source,
+                "universe_complete": universe_complete,
+                "universe_rows_before_filters": int(len(self.provider.get_universe())) if False else None,
+                "universe_warning": universe_warning,
+            }
             try:
                 bars = self.provider.get_minute_bars(item.symbol)
                 fresh, freshness_reason = is_current_trading_day(bars, trading_date)
                 if not fresh:
-                    rows.append({"symbol": item.symbol, "name": item.name, "eligible": False, "reason": freshness_reason})
+                    rows.append({"symbol": item.symbol, "name": item.name, **metadata,
+                                 "eligible": False, "reason": freshness_reason})
                 elif benchmark is None or benchmark.empty:
-                    rows.append({"symbol": item.symbol, "name": item.name, "eligible": False,
+                    rows.append({"symbol": item.symbol, "name": item.name, **metadata, "eligible": False,
                                  "reason": benchmark_error or "沪深300指数分钟行情为空"})
                 else:
                     metrics = calculate_metrics(bars, self.config, benchmark_frame=benchmark)
-                    rows.append({"symbol": item.symbol, "name": item.name, **metrics})
+                    rows.append({"symbol": item.symbol, "name": item.name, **metadata, **metrics})
             except Exception as exc:
-                rows.append({"symbol": item.symbol, "name": item.name, "eligible": False,
+                rows.append({"symbol": item.symbol, "name": item.name, **metadata, "eligible": False,
                              "reason": f"数据获取/计算失败: {type(exc).__name__}: {exc}"})
             if i < len(universe):
                 self.provider.pause(self.config.request_pause_seconds)
