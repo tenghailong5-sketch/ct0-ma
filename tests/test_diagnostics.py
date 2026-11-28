@@ -40,3 +40,19 @@ def test_diagnose_does_not_hide_minute_api_errors():
     now = datetime(2026, 11, 28, 10, 0, tzinfo=ZoneInfo("Asia/Shanghai"))
     report = diagnose_provider(BrokenProvider(), sample_size=1, now=now)
     assert "ConnectionError" in report["minute_probes"][0]["minute_error"]
+
+
+
+def test_minute_timestamp_is_normalized_to_shanghai_timezone():
+    from ct0_ma.data.diagnostics import _latest_bar_time
+
+    frame = pd.DataFrame({"trade_time": ["2026-11-28T01:30:00+00:00"]})
+    latest = _latest_bar_time(frame)
+    assert str(latest) == "2026-11-28 09:30:00+08:00"
+
+
+def test_naive_now_is_interpreted_as_shanghai_local_time():
+    now = datetime(2026, 11, 28, 10, 0)
+    report = diagnose_provider(FakeProvider(), sample_size=1, now=now)
+    assert report["market_date"] == "2026-11-28"
+    assert report["fetched_at"].endswith("+08:00")
