@@ -6,7 +6,8 @@ from .config import ScanConfig
 from .scanner import Scanner
 from .data.akshare_provider import AkshareProvider
 from .data.meoz_provider import MeozProvider
-from .replay import run_historical_replay\nfrom .data.diagnostics import diagnose_provider
+from .replay import run_historical_replay
+from .data.diagnostics import diagnose_provider
 
 app = typer.Typer(help="CT0-MA 可转债日内均线买点扫描器")
 
