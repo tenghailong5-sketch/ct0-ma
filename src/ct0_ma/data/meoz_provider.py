@@ -73,8 +73,16 @@ class MeozProvider:
             return frame
         if as_of:
             cutoff = str(as_of).replace(":", "")[:4]
-            frame = frame[frame["trademin"].astype(str).str.zfill(4) <= cutoff]
-        return frame.sort_values("trademin").reset_index(drop=True)
+            if "trademin" in frame.columns:
+                minute = frame["trademin"].astype(str).str.replace(":", "", regex=False).str.zfill(4)
+                frame = frame[minute <= cutoff]
+            elif "time" in frame.columns:
+                clock = pd.to_datetime(frame["time"], errors="coerce").dt.strftime("%H%M")
+                frame = frame[clock <= cutoff]
+            else:
+                raise RuntimeError("Meoz分钟数据缺少time/trademin，无法执行as_of截断")
+        sort_col = "time" if "time" in frame.columns else "trademin"
+        return frame.sort_values(sort_col).reset_index(drop=True)
 
     def get_market_snapshot(self, tradedate: str, as_of: str) -> pd.DataFrame:
         """Fetch the whole-market snapshot for one explicit minute bucket.
