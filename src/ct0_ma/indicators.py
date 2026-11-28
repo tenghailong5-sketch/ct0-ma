@@ -5,14 +5,22 @@ import pandas as pd
 def normalize_minute_frame(frame: pd.DataFrame) -> pd.DataFrame:
     if frame is None or frame.empty:
         return pd.DataFrame()
+
+    df = frame.copy()
+    # Prefer full timestamps; otherwise convert HHMM to a sortable synthetic time.
+    if "time" not in df.columns and "trademin" in df.columns:
+        hhmm = df["trademin"].astype(str).str.replace(":", "", regex=False).str.zfill(4)
+        df["time"] = pd.to_datetime(
+            "2000-01-01 " + hhmm.str.slice(0, 2) + ":" + hhmm.str.slice(2, 4),
+            errors="coerce",
+        )
     aliases = {
         "时间": "time", "成交量": "volume", "成交额": "amount",
         "最新价": "price", "收盘": "close", "开盘": "open",
-        "最高": "high", "最低": "low",
-        # Meoz convertible_minute field names.
-        "vol": "volume", "trademin": "time",
+        "最高": "high", "最低": "low", "vol": "volume",
     }
-    df = frame.rename(columns=aliases).copy()
+    # Keep trademin untouched when full time already exists to avoid duplicate labels.
+    df = df.rename(columns=aliases)
     required = {"time", "volume", "amount"}
     if not required.issubset(df.columns):
         raise ValueError(f"分钟行情缺少字段: {sorted(required - set(df.columns))}")
@@ -29,7 +37,6 @@ def normalize_minute_frame(frame: pd.DataFrame) -> pd.DataFrame:
 
 
 def calc_vwap(df: pd.DataFrame, lot_size: int = 10) -> pd.Series:
-    # AKShare convertible-bond minute volume is in lots; one lot = 10 bonds.
     qty = pd.to_numeric(df["volume"], errors="coerce").cumsum() * lot_size
     amount = pd.to_numeric(df["amount"], errors="coerce").cumsum()
     return amount.div(qty.replace(0, np.nan))
@@ -84,5 +91,5 @@ def calculate_metrics(frame: pd.DataFrame, cfg) -> dict:
         "price_vwap_deviation_pct": round(deviation_pct, 3),
         "max_below_vwap_pct": round(max_below_pct, 3),
         "amount_30m": round(amount_30m, 2),
-        "signal": "符合观察条件；等待回踩企稳后重新转强，不追高" if passed else "不提示买点",
+        "signal": "符合首版买点观察条件；等待回踩企稳后重新转强，不追高" if passed else "不提示买点",
     }
