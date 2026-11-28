@@ -9,6 +9,8 @@ def normalize_minute_frame(frame: pd.DataFrame) -> pd.DataFrame:
         "时间": "time", "成交量": "volume", "成交额": "amount",
         "最新价": "price", "收盘": "close", "开盘": "open",
         "最高": "high", "最低": "low",
+        # Meoz convertible_minute field names.
+        "vol": "volume", "trademin": "time",
     }
     df = frame.rename(columns=aliases).copy()
     required = {"time", "volume", "amount"}
