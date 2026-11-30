@@ -57,8 +57,8 @@ def diagnose(sample_size: int = typer.Option(5, min=1, max=20, help="按快照�
     typer.echo(f"诊断JSON报告: {report_path}")
 
 
-@app.command()
-def replay(
+@app.command("replay-meoz")
+def replay_meoz(
     dates: str = typer.Option(..., help="历史交易日，逗号分隔，格式YYYYMMDD"),
     as_of: str = typer.Option("10:00", help="历史截断时点，HH:MM，例如10:00"),
     max_bonds: int = typer.Option(0, help="每个交易日最多扫描债券数；0表示扫描快照全部标的"),
@@ -134,6 +134,23 @@ def replay_free(
         else:
             typer.echo(comparison.to_string(index=False))
     typer.echo(f"完整回放报告: {path}")
+
+
+@app.command()
+def replay(
+    top_universe: int = typer.Option(80, min=1, max=328),
+    as_of_times: str = typer.Option("10:00,10:30,11:00,14:00,14:30"),
+    min_score: float = typer.Option(75.0),
+    days: int = typer.Option(5, min=1, max=30),
+):
+    """免Key多日复盘：使用公开AKShare/Eastmoney 5分钟数据，不依赖Meoz。"""
+    replay_free(
+        top_universe=top_universe,
+        as_of_times=as_of_times,
+        min_score=min_score,
+        days=days,
+    )
+
 
 
 if __name__ == "__main__":
