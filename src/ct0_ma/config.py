@@ -3,7 +3,9 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class ScanConfig:
-    top_universe: int = 80
+    # Cover the full exchange convertible-bond universe by default; amount
+    # and signal-quality gates still remove illiquid/noisy instruments.
+    top_universe: int = 328
     min_amount: float = 20_000_000
     min_amount_30m: float = 1_000_000
     min_score: float = 75.0
@@ -14,7 +16,7 @@ class ScanConfig:
     min_price_vwap_ratio: float = 1.000
     max_price_vwap_ratio: float = 1.012
     min_bars: int = 20
-    request_pause_seconds: float = 0.25
+    request_pause_seconds: float = 0.15
     lot_size: int = 10
     max_volatility_pct_per_sqrt_min: float = 0.55
     hard_volatility_pct_per_sqrt_min: float = 1.00
