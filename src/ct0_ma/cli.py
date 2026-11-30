@@ -15,7 +15,7 @@ app = typer.Typer(help="CT0-MA 可转债日内均线买点扫描器")
 
 
 @app.command()
-def scan(top_universe: int = 80, min_amount: float = 20_000_000, min_score: float = 75.0):
+def scan(top_universe: int = typer.Option(328, min=1, max=328), min_amount: float = 20_000_000, min_score: float = 75.0):
     """扫描实时可转债，输出买点观察名单；不自动下单。"""
     cfg = ScanConfig(top_universe=top_universe, min_amount=min_amount, min_score=min_score)
     scanner = Scanner(AkshareProvider(), cfg)
@@ -24,15 +24,16 @@ def scan(top_universe: int = 80, min_amount: float = 20_000_000, min_score: floa
     if not result.empty and "universe_complete" in result:
         if not bool(result["universe_complete"].iloc[0]):
             typer.echo("警告: 当前使用不完整的备用可转债池；以下结果不能视为全市场扫描。")
-        typer.echo(f"行情池来源: {result['universe_source'].iloc[0]}；原始快照数量: {result['universe_rows_before_filters'].iloc[0]}")
+        typer.echo(f"行情池来源: {result['universe_source'].iloc[0]}；原始快照数量: {result['universe_rows_before_filters'].iloc[0]}；本次扫描: {len(result)}只")
         warning = result["universe_warning"].iloc[0]
         if warning:
             typer.echo(f"行情池说明: {warning}")
     candidates = result[result["eligible"] == True] if not result.empty and "eligible" in result else result
     if candidates.empty:
-        typer.echo("本次没有符合条件的买点观察标的；未降低筛选标准。")
+        typer.echo("本次没有符合条件的实时买点；未降低筛选标准。请检查逐只reason和数据时间戳。")
     else:
-        typer.echo(candidates.to_string(index=False))
+        columns = [c for c in ("symbol", "name", "data_timestamp", "price", "score", "vwap_slope_pct_per_min", "above_vwap_ratio", "elasticity_score", "reason", "signal") if c in candidates]
+        typer.echo(candidates[columns].to_string(index=False))
     typer.echo(f"完整扫描报告: {path}")
 
 
@@ -132,7 +133,7 @@ def replay_free(
             typer.echo("没有足够的有效信号用于评分排序比较。")
         else:
             typer.echo(comparison.to_string(index=False))
-    typer.echo(f"完整复盘报告: {path}")
+    typer.echo(f"完整回放报告: {path}")
 
 
 if __name__ == "__main__":

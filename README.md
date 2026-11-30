@@ -36,7 +36,7 @@ pip install -e ".[dev]"
 
 ## 运行
 ```bash
-ct0-ma scan --top-universe 80 --min-amount 20000000 --min-score 75
+ct0-ma scan --top-universe 328 --min-amount 20000000 --min-score 75
 ```
 
 输出 `reports/YYYY-MM-DD_candidates.csv`。无合格标的时明确报告，不降低筛选标准。
