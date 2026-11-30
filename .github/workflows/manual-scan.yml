@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       top_universe:
-        description: "Number of liquid bonds to inspect"
+        description: "Number of liquid bonds to inspect (up to 328)"
         required: true
-        default: "80"
+        default: "328"
       min_amount:
         description: "Minimum spot turnover in CNY"
         required: true
